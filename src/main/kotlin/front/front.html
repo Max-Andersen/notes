@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Max Notes</title>
+    <style>
+        :root { --primary-color: #007bff; --secondary-color: #f8f9fa; --border-color: #dee2e6; --font-color: #212529; --danger-color: #dc3545; --favorite-color: #ffc107; }
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; background-color: var(--secondary-color); color: var(--font-color); margin: 0; padding: 20px; display: flex; justify-content: center; }
+        .container { width: 100%; max-width: 800px; }
+        #login-view, #register-view, #notes-view { background-color: white; padding: 30px; border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); }
+        h1, h2 { text-align: center; color: var(--primary-color); }
+        .form-group { margin-bottom: 15px; }
+        label { display: block; margin-bottom: 5px; font-weight: bold; }
+        input[type="text"], input[type="password"], textarea, select { width: 100%; padding: 10px; border: 1px solid var(--border-color); border-radius: 4px; box-sizing: border-box; }
+        button { padding: 10px 15px; border: none; border-radius: 4px; background-color: var(--primary-color); color: white; font-size: 16px; cursor: pointer; transition: background-color 0.2s; }
+        button:hover { background-color: #0056b3; }
+        .form-switch { margin-top: 15px; text-align: center; }
+        .form-switch a { color: var(--primary-color); cursor: pointer; text-decoration: underline; }
+        .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+        #logout-btn { background-color: var(--danger-color); }
+        #logout-btn:hover { background-color: #c82333; }
+        #notes-list { margin-top: 30px; display: grid; gap: 15px; }
+        .note-card { border: 1px solid var(--border-color); border-left: 5px solid var(--primary-color); padding: 15px; border-radius: 4px; background-color: #fff; display: flex; flex-direction: column; }
+        .note-card.favorite { border-left-color: var(--favorite-color); background-color: #fffbeb; }
+        .note-text { flex-grow: 1; margin-bottom: 10px; white-space: pre-wrap; }
+        .note-meta { font-size: 0.8em; color: #6c757d; margin-bottom: 10px; }
+        .note-actions { display: flex; gap: 10px; align-self: flex-end; }
+        .note-actions button { font-size: 12px; padding: 5px 10px; }
+        .favorite-btn { background: none; border: none; font-size: 20px; cursor: pointer; color: #ccc; }
+        .favorite-btn.active { color: var(--favorite-color); }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div id="login-view">
+        <h1>Вход в Max Notes</h1>
+        <div class="form-group"><label for="login-username">Имя пользователя</label><input type="text" id="login-username" placeholder="например, max"></div>
+        <div class="form-group"><label for="login-password">Пароль</label><input type="password" id="login-password"></div>
+        <button id="login-btn">Войти</button>
+        <div class="form-switch">Нет аккаунта? <a id="show-register-link">Зарегистрироваться</a></div>
+    </div>
+
+    <div id="register-view" style="display: none;">
+        <h1>Регистрация</h1>
+        <div class="form-group"><label for="register-username">Имя пользователя</label><input type="text" id="register-username"></div>
+        <div class="form-group"><label for="register-password">Пароль</label><input type="password" id="register-password"></div>
+        <button id="register-btn">Создать аккаунт</button>
+        <div class="form-switch">Уже есть аккаунт? <a id="show-login-link">Войти</a></div>
+    </div>
+
+    <div id="notes-view" style="display: none;">
+        <div class="header">
+            <h2 id="welcome-message"></h2>
+            <button id="logout-btn">Выйти</button>
+        </div>
+        <div id="create-note-form">
+            <h3>Создать новую заметку</h3>
+            <div class="form-group"><label for="note-text">Текст заметки</label><textarea id="note-text" rows="3" placeholder="Что у вас нового?"></textarea></div>
+            <div class="form-group"><label for="note-category">Категория</label><select id="note-category"></select></div>
+            <button id="create-note-btn">Добавить заметку</button>
+        </div>
+        <div id="notes-list"></div>
+    </div>
+</div>
+
+<script>
+    document.addEventListener('DOMContentLoaded', () => {
+        const API_URL = 'http://localhost:8085';
+        let jwtToken = localStorage.getItem('jwtToken');
+        let currentUsername = localStorage.getItem('currentUsername');
+        let categories = [];
+
+        const loginView = document.getElementById('login-view');
+        const registerView = document.getElementById('register-view');
+        const notesView = document.getElementById('notes-view');
+        const loginBtn = document.getElementById('login-btn');
+        const loginUsernameInput = document.getElementById('login-username');
+        const loginPasswordInput = document.getElementById('login-password');
+        const registerBtn = document.getElementById('register-btn');
+        const registerUsernameInput = document.getElementById('register-username');
+        const registerPasswordInput = document.getElementById('register-password');
+        const showRegisterLink = document.getElementById('show-register-link');
+        const showLoginLink = document.getElementById('show-login-link');
+        const welcomeMessage = document.getElementById('welcome-message');
+        const notesList = document.getElementById('notes-list');
+        const createNoteBtn = document.getElementById('create-note-btn');
+        const noteTextInput = document.getElementById('note-text');
+        const noteCategorySelect = document.getElementById('note-category');
+        const logoutBtn = document.getElementById('logout-btn');
+
+        function showLoginView() { loginView.style.display = 'block'; registerView.style.display = 'none'; notesView.style.display = 'none'; }
+        function showRegisterView() { loginView.style.display = 'none'; registerView.style.display = 'block'; notesView.style.display = 'none'; }
+        async function showNotesView() {
+            loginView.style.display = 'none'; registerView.style.display = 'none'; notesView.style.display = 'block';
+            welcomeMessage.textContent = `Заметки пользователя: ${currentUsername}`;
+            await loadInitialData();
+        }
+
+        async function apiRequest(endpoint, method = 'GET', body = null) {
+            const headers = { 'Content-Type': 'application/json' };
+            if (jwtToken) {
+                headers['Authorization'] = `Bearer ${jwtToken}`;
+            }
+            const options = { method, headers };
+            if (body) {
+                options.body = JSON.stringify(body);
+            }
+            const response = await fetch(`${API_URL}${endpoint}`, options);
+            if (!response.ok) {
+                const errorText = await response.text();
+                throw new Error(errorText || `Request failed with status ${response.status}`);
+            }
+            if (response.status === 204 || response.headers.get("content-length") === "0") {
+                return null; // Корректно обрабатываем ответы без тела
+            }
+            return response.json();
+        }
+
+        function renderNotes(notes) {
+            notesList.innerHTML = '';
+            if (notes.length === 0) {
+                notesList.innerHTML = '<p>У вас пока нет заметок. Создайте первую!</p>'; return;
+            }
+            notes.forEach(note => {
+                const categoryName = categories.find(c => c.id === note.categoryId)?.name || 'Без категории';
+                const noteCard = document.createElement('div');
+                noteCard.className = `note-card ${note.isFavorite ? 'favorite' : ''}`;
+                noteCard.dataset.id = note.id;
+                noteCard.dataset.favorite = note.isFavorite;
+                noteCard.innerHTML = `<div class="note-text">${escapeHtml(note.text)}</div><div class="note-meta"><span>Категория: ${categoryName}</span> | <span>Создано: ${new Date(note.createdAt).toLocaleString()}</span></div><div class="note-actions"><button class="favorite-btn ${note.isFavorite ? 'active' : ''}" title="В избранное">★</button><button class="edit-btn">Редактировать</button><button class="delete-btn" style="background-color: var(--danger-color);">Удалить</button></div>`;
+                notesList.appendChild(noteCard);
+            });
+        }
+
+        async function loadInitialData() {
+            try {
+                const [categoriesData, notesData] = await Promise.all([apiRequest('/categories'), apiRequest('/notes')]);
+                categories = categoriesData;
+                noteCategorySelect.innerHTML = categories.map(cat => `<option value="${cat.id}">${cat.name}</option>`).join('');
+                renderNotes(notesData);
+            } catch (error) { handleLogout(); }
+        }
+
+        function handleLogout() {
+            jwtToken = null; currentUsername = null;
+            localStorage.removeItem('jwtToken'); localStorage.removeItem('currentUsername');
+            showLoginView();
+        }
+
+        showRegisterLink.addEventListener('click', showRegisterView);
+        showLoginLink.addEventListener('click', showLoginView);
+        logoutBtn.addEventListener('click', handleLogout);
+
+        registerBtn.addEventListener('click', async () => {
+            const username = registerUsernameInput.value.trim();
+            const password = registerPasswordInput.value.trim();
+            if (!username || !password) return alert('Имя пользователя и пароль не могут быть пустыми.');
+            try {
+                const response = await apiRequest('/register', 'POST', { username, password });
+                alert(response.message);
+                showLoginView();
+            } catch (error) { alert(`Ошибка регистрации: ${error.message}`); }
+        });
+
+        loginBtn.addEventListener('click', async () => {
+            const username = loginUsernameInput.value.trim();
+            const password = loginPasswordInput.value.trim();
+            if (!username || !password) return alert('Введите имя пользователя и пароль.');
+            try {
+                const data = await apiRequest('/login', 'POST', { username, password });
+                jwtToken = data.token; currentUsername = username;
+                localStorage.setItem('jwtToken', jwtToken); localStorage.setItem('currentUsername', currentUsername);
+                showNotesView();
+            } catch (error) { alert(`Ошибка входа: ${error.message}`); }
+        });
+
+        createNoteBtn.addEventListener('click', async () => {
+            const text = noteTextInput.value.trim();
+            const categoryId = noteCategorySelect.value;
+            if (!text) return alert('Текст заметки не может быть пустым.');
+            await apiRequest('/notes', 'POST', { text, categoryId: parseInt(categoryId) });
+            noteTextInput.value = '';
+            await loadInitialData();
+        });
+
+        notesList.addEventListener('click', async (event) => {
+            const noteCard = event.target.closest('.note-card');
+            if (!noteCard) return;
+            const noteId = parseInt(noteCard.dataset.id);
+            if (event.target.classList.contains('delete-btn')) {
+                if (confirm('Вы уверены?')) {
+                    await apiRequest(`/notes/${noteId}`, 'DELETE');
+                    await loadInitialData();
+                }
+            }
+            if (event.target.classList.contains('favorite-btn')) {
+                const isFavorite = noteCard.dataset.favorite === 'true';
+                await apiRequest(`/notes/${noteId}`, 'PUT', { isFavorite: !isFavorite });
+                await loadInitialData();
+            }
+            if (event.target.classList.contains('edit-btn')) {
+                const currentText = noteCard.querySelector('.note-text').textContent;
+                const newText = prompt('Введите новый текст:', currentText);
+                if (newText !== null && newText.trim() !== currentText) {
+                    await apiRequest(`/notes/${noteId}`, 'PUT', { text: newText.trim() });
+                    await loadInitialData();
+                }
+            }
+        });
+
+        function escapeHtml(unsafe) { return unsafe.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;"); }
+
+        if (jwtToken) showNotesView(); else showLoginView();
+    });
+</script>
+</body>
+</html>
